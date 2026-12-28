@@ -1,15 +1,19 @@
 <!doctype html>
 <!--
-  AI Connect Doctor. A chat, built with the AI Connect Web Components, that checks how a site is set up for
-  TensorPass: the universal link file for the iPhone app, the site key, and the discovery of its MCP server.
-  The checks run on server.mjs. The chat's tools call it, and the visitor's own AI account explains the results.
+  AASA Doctor. Checks a domain's apple-app-site-association file and says whether a link opens the iPhone app.
+  Two ways to use it on this page: a form (no AI account needed), and a chat built with TensorPass AI Connect
+  Web Components, whose tools call the same checks and whose answers run on the visitor's own AI account.
+
+  The checks run on a server: node server.mjs locally, or the Cloudflare Worker (worker.mjs) when the page is
+  served from GitHub Pages. A browser cannot read another site's file itself, because neither the site nor
+  Apple's CDN sends a CORS header.
 -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>AI Connect Doctor</title>
-    <meta name="description" content="Check how a site is set up for TensorPass AI Connect: universal links for the iPhone app, the site key and MCP discovery." />
+    <title>AASA Doctor: will this link open your iPhone app?</title>
+    <meta name="description" content="Checks a domain's apple-app-site-association file and tells you whether a link opens the iPhone app, and whether tapping it on a given page will." />
     <!-- Add data-site-key="tpk_..." to this script tag for free answers and sign in with TensorPass. -->
     <script src="https://cdn.jsdelivr.net/npm/@tensorpass/aiconnect-elements@0.1/dist/aiconnect-elements.js" defer></script>
     <style>
@@ -26,14 +30,14 @@
 
       main {
         display: grid;
-        gap: 24px;
+        gap: 28px;
         max-width: 820px;
         margin: 0 auto;
         padding: 40px 20px 96px;
       }
 
       h1 {
-        margin: 0;
+        margin: 0 0 8px;
         font-size: clamp(28px, 5vw, 40px);
         letter-spacing: -0.02em;
       }
@@ -44,18 +48,48 @@
       }
 
       p,
-      li {
+      li,
+      label {
         margin: 0;
         color: var(--aic-muted, GrayText);
         font-size: 16px;
         line-height: 1.55;
       }
 
-      ul {
+      code {
+        font-size: 0.92em;
+      }
+
+      form {
         display: grid;
-        gap: 6px;
-        margin: 0;
-        padding-left: 20px;
+        gap: 12px;
+      }
+
+      label {
+        display: grid;
+        gap: 4px;
+        font-size: 14px;
+      }
+
+      input,
+      button {
+        font: inherit;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--aic-border, GrayText);
+        background: transparent;
+        color: inherit;
+      }
+
+      button {
+        justify-self: start;
+        cursor: pointer;
+        font-weight: 600;
+      }
+
+      button[disabled] {
+        opacity: 0.6;
+        cursor: progress;
       }
 
       .frame-notice {
@@ -69,10 +103,9 @@
       }
 
       aiconnect-chat {
-        --aic-inline-height: 640px;
+        --aic-inline-height: 620px;
       }
 
-      /* The result card the chat draws under an answer. */
       .doctor-card {
         margin-top: 8px;
         padding: 12px 14px;
@@ -87,7 +120,10 @@
       }
 
       .doctor-card ul {
-        padding-left: 0;
+        display: grid;
+        gap: 6px;
+        margin: 0;
+        padding: 0;
         list-style: none;
       }
 
@@ -104,6 +140,7 @@
         text-transform: uppercase;
         font-size: 11px;
         letter-spacing: 0.04em;
+        padding-top: 2px;
       }
 
       .tag-ok {
@@ -130,29 +167,33 @@
   <body>
     <main>
       <header>
-        <h1>AI Connect Doctor</h1>
+        <h1>AASA Doctor</h1>
         <p>
-          Give the chat a domain. It checks how the site is set up for TensorPass AI Connect and explains what is
-          wrong and how to fix it.
+          Checks a domain's <code>apple-app-site-association</code> file, and says whether a link opens the iPhone app,
+          and whether tapping it on a given page will. It was built for
+          <a href="https://github.com/tensorpass/aiconnect/issues/1857">tensorpass/aiconnect#1857</a>, where a button on
+          tensorpass.app that hands the page to the app never opens it.
         </p>
       </header>
 
-      <section aria-labelledby="checks-title">
-        <h2 id="checks-title">What it checks</h2>
-        <ul>
-          <li>
-            <strong>Universal link:</strong> the <code>apple-app-site-association</code> file that lets a link open the
-            TensorPass iPhone app: path, redirect, content type, app ID, and Apple's CDN copy.
-          </li>
-          <li>
-            <strong>Site key:</strong> whether the page carries a <code>tpk_</code> key, whether the domain states the
-            same key, and what happens to free answers and Explore without it.
-          </li>
-          <li>
-            <strong>MCP discovery:</strong> whether an app can find the site's MCP server through
-            <code>&lt;link rel="mcp"&gt;</code> or <code>/.well-known/ai-catalog.json</code>.
-          </li>
-        </ul>
+      <section aria-labelledby="form-title">
+        <h2 id="form-title">Check a domain and a link</h2>
+        <form id="check-form">
+          <label>
+            Domain whose app file to read
+            <input id="domain" name="domain" value="tensorpass.app" autocomplete="off" required />
+          </label>
+          <label>
+            Link to test (optional, a full https address)
+            <input id="link" name="link" value="https://tensorpass.app/open?url=https://shop.example/" autocomplete="off" />
+          </label>
+          <label>
+            Page the link is tapped on (optional)
+            <input id="page" name="page" value="https://tensorpass.app/" autocomplete="off" />
+          </label>
+          <button id="run" type="submit">Check</button>
+        </form>
+        <div id="results" aria-live="polite"></div>
       </section>
 
       <section aria-labelledby="chat-title">
@@ -164,88 +205,49 @@
         <aiconnect-chat
           id="doctor-chat"
           variant="inline"
-          heading="AI Connect Doctor"
+          heading="AASA Doctor"
           credit
-          system="You are the AI Connect Doctor. A visitor gives you a public domain, and you check how it is set up for TensorPass AI Connect with your three tools: check_universal_link, check_site_key and check_mcp_discovery. When the visitor asks for a full check, call all three. Explain each finding in plain language, then give the fix for every fail and warn, in order of importance. Use only what the tools return. Never claim you tested on a phone, that an app is or is not installed, or that a site works for visitors; say which files you read and what a check cannot see. If a tool returns an error, say so and do not guess. If the visitor gives something that is not a public domain name, ask for the domain. Keep answers short. Answer in the visitor's language."
-          suggestions='["Check tensorpass.app", "Full check of shop.example.com", "Why does my universal link not open the app?"]'
-          tool-labels='{"check_universal_link": "Reading the app link file", "check_site_key": "Looking for the site key", "check_mcp_discovery": "Looking for the MCP server"}'
+          system="You are the AASA Doctor. A visitor gives you a public domain, and you read its apple-app-site-association file with your two tools: check_universal_link (the file, its content type, redirects, app IDs and Apple's CDN copy) and check_link (whether one link opens the app, and whether tapping it on a given page does). Call check_universal_link first, and check_link when the visitor names a link. Explain each finding in plain language, then give the fix for every fail and warn, in order of importance. Use only what the tools return. Never claim you tested on a phone, that an app is or is not installed, or that a link works for visitors: the tools apply Apple's documented matching rules to the file, and a device still decides. If a tool returns an error, say so and do not guess. If the visitor gives something that is not a public domain name, ask for the domain. Keep answers short. Answer in the visitor's language."
+          suggestions='["Check tensorpass.app", "Will https://tensorpass.app/open?url=x open the app when tapped on https://tensorpass.app/?", "Why does my universal link not open the app?"]'
+          tool-labels='{"check_universal_link": "Reading the app file", "check_link": "Testing the link"}'
         ></aiconnect-chat>
       </section>
 
       <footer>
         <p>
-          The checks read public files over HTTPS only (no redirect is followed off the site, no private address is
-          called, and no request is logged or stored). Built with
+          The checks read public files over HTTPS only. No redirect is followed off the site, no private address is
+          called, and no request is logged or stored by this code. Built with
           <a href="https://github.com/tensorpass/aiconnect">TensorPass AI Connect</a>.
+          <a href="https://github.com/wajahatx/aasa-doctor">Source</a>.
         </p>
       </footer>
     </main>
 
     <script>
+      // On GitHub Pages the checks run on the Cloudflare Worker. Anywhere else the page and the API share an origin.
+      const API = location.hostname.endsWith('github.io') ? 'https://aasa-doctor.wajahatdev1.workers.dev' : '';
+
       if (window.top !== window) {
         document.querySelector('.frame-notice').hidden = false;
       }
 
-      const DOMAIN_SCHEMA = {
-        type: 'object',
-        properties: { domain: { type: 'string', description: 'A public domain name such as example.com, with no path or port' } },
-        required: ['domain'],
-      };
+      async function runCheck(kind, params) {
+        const query = new URLSearchParams({ kind, ...params });
+        const response = await fetch(`${API}/api/check?${query}`, { cache: 'no-store' });
+        const text = await response.text();
+        if (!response.ok) {
+          throw new Error(text.slice(0, 300));
+        }
+        return text;
+      }
 
-      const KINDS = {
-        check_universal_link: {
-          kind: 'universal_link',
-          title: 'Universal link',
-          description:
-            "Read a domain's apple-app-site-association file and Apple's CDN copy, and report problems that stop a link from opening the iPhone app.",
-        },
-        check_site_key: {
-          kind: 'site_key',
-          title: 'Site key',
-          description:
-            "Look for the TensorPass site key in the domain's home page and its scripts, and for the line that states it in /.well-known/tensorpass-site.txt or the _tensorpass TXT record.",
-        },
-        check_mcp_discovery: {
-          kind: 'mcp_discovery',
-          title: 'MCP discovery',
-          description:
-            "Look for the domain's MCP server through <link rel=\"mcp\"> and /.well-known/ai-catalog.json. Reads the discovery files only.",
-        },
-      };
+      const TITLES = { universal_link: 'App file', link_match: 'Link test' };
 
-      const TOOLS = Object.entries(KINDS).map(([name, { description }]) => ({
-        name,
-        description,
-        inputSchema: DOMAIN_SCHEMA,
-      }));
-
-      const doctorTools = {
-        async listTools() {
-          return TOOLS;
-        },
-        async callTool(name, args) {
-          const entry = KINDS[name];
-          if (!entry) {
-            throw new Error(`Unknown tool ${name}`);
-          }
-          const query = new URLSearchParams({ kind: entry.kind, domain: String(args?.domain ?? '') });
-          const response = await fetch(`/api/check?${query}`, { cache: 'no-store' });
-          const text = await response.text();
-          if (!response.ok) {
-            // The server's message says what was wrong with the request. The model reads it as an error.
-            throw new Error(text.slice(0, 300));
-          }
-          return text;
-        },
-      };
-
-      // The card under an answer: one list of findings per check, drawn with textContent only.
       function drawCard(result) {
         const card = document.createElement('div');
         card.className = 'doctor-card';
         const heading = document.createElement('h3');
-        const meta = Object.values(KINDS).find((entry) => entry.kind === result.check);
-        heading.textContent = `${meta ? meta.title : result.check}: ${result.domain}`;
+        heading.textContent = `${TITLES[result.check] ?? result.check}: ${result.domain}`;
         card.append(heading);
         const list = document.createElement('ul');
         for (const finding of result.findings) {
@@ -262,10 +264,91 @@
         return card;
       }
 
+      // The form: one check of the file, and a link test when a link is given. Cards are drawn with textContent only.
+      const form = document.getElementById('check-form');
+      const results = document.getElementById('results');
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const button = document.getElementById('run');
+        button.disabled = true;
+        results.replaceChildren();
+        const domain = form.domain.value.trim();
+        const link = form.link.value.trim();
+        const page = form.page.value.trim();
+        try {
+          const jobs = [runCheck('universal_link', { domain })];
+          if (link) {
+            jobs.push(runCheck('link_match', { domain, link, page }));
+          }
+          for (const text of await Promise.all(jobs)) {
+            results.append(drawCard(JSON.parse(text)));
+          }
+        } catch (error) {
+          const message = document.createElement('p');
+          let detail = String(error.message ?? error);
+          try {
+            detail = JSON.parse(detail).error ?? detail;
+          } catch {
+            // The message was not JSON.
+          }
+          message.textContent = `The check did not run: ${detail}`;
+          results.append(message);
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      // The chat's tools call the same API.
+      const TOOLS = [
+        {
+          name: 'check_universal_link',
+          description:
+            "Read a domain's apple-app-site-association file and Apple's CDN copy, and report problems that stop a link from opening the iPhone app.",
+          inputSchema: {
+            type: 'object',
+            properties: { domain: { type: 'string', description: 'A public domain name such as example.com, with no path or port' } },
+            required: ['domain'],
+          },
+        },
+        {
+          name: 'check_link',
+          description:
+            "Read a domain's apple-app-site-association file and say whether one link would open the app under Apple's documented matching rules, and whether tapping it on the given page would, since a link tapped on a page of the same domain does not.",
+          inputSchema: {
+            type: 'object',
+            properties: {
+              domain: { type: 'string', description: 'The domain whose file is read, the host of the link' },
+              link: { type: 'string', description: 'The full https link to test' },
+              page: { type: 'string', description: 'The full address of the page the link is tapped on, when known' },
+            },
+            required: ['domain', 'link'],
+          },
+        },
+      ];
+
+      const doctorTools = {
+        async listTools() {
+          return TOOLS;
+        },
+        async callTool(name, args) {
+          if (name === 'check_universal_link') {
+            return runCheck('universal_link', { domain: String(args?.domain ?? '') });
+          }
+          if (name === 'check_link') {
+            return runCheck('link_match', {
+              domain: String(args?.domain ?? ''),
+              link: String(args?.link ?? ''),
+              page: String(args?.page ?? ''),
+            });
+          }
+          throw new Error(`Unknown tool ${name}`);
+        },
+      };
+
       function renderToolResults(turn) {
         const wrap = document.createElement('div');
         for (const call of turn.tools ?? []) {
-          if (!KINDS[call.call?.name] || !call.result) {
+          if (!['check_universal_link', 'check_link'].includes(call.call?.name) || !call.result) {
             continue;
           }
           try {

@@ -1,13 +1,14 @@
 {
-  "name": "aiconnect-doctor",
-  "version": "0.1.0",
+  "name": "aasa-doctor",
+  "version": "0.2.0",
   "private": true,
-  "description": "A chat that checks how a site is set up for TensorPass AI Connect: universal links, the site key and MCP discovery.",
+  "description": "Checks a domain's apple-app-site-association file and tells you whether a link opens the iPhone app.",
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test checks.test.mjs"
+    "test": "node --test core.test.mjs",
+    "build": "node build-worker.mjs"
   },
   "license": "MIT"
 }
